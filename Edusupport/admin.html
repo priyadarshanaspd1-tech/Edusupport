@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ලබාගත් තොරතුරු - Admin (Firebase Realtime)</title>
+    <!-- Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --primary-blue: #0056b3;
+            --light-blue: #e8f0fe;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: #f4f7fb;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background-color: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            padding: 25px;
+            max-width: 900px;
+            margin: 0 auto;
+            border-top: 6px solid var(--primary-blue);
+        }
+
+        h1 {
+            color: var(--primary-blue);
+            font-size: 22px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+
+        th {
+            background-color: var(--primary-blue);
+            color: white;
+        }
+
+        tr:nth-child(even) {
+            background-color: var(--light-blue);
+        }
+
+        .btn-map {
+            background-color: var(--primary-blue);
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .btn-clear {
+            background-color: #d9534f;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            font-size: 14px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+            float: right;
+        }
+
+        .btn-clear:hover {
+            background-color: #c9302c;
+        }
+
+        #mapContainer {
+            display: none;
+            margin-top: 25px;
+            padding: 15px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background: #fff;
+        }
+
+        #map {
+            height: 350px;
+            width: 100%;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>කස්ටමර්ලා ලබා දුන් තොරතුරු සහ ස්ථානය (Firebase Realtime)</h1>
+
+        <table id="dataTable">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>නම</th>
+                    <th>හැඳුනුම්පත් අංකය</th>
+                    <th>GPS ලොකේෂන්</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <tr><td colspan="4" style="text-align:center;">දත්ත Load වෙමින් පවතී...</td></tr>
+            </tbody>
+        </table>
+
+        <button class="btn-clear" id="btnClear">දත්ත මකා දමන්න</button>
+
+        <!-- Map Section -->
+        <div id="mapContainer">
+            <h3 id="mapTitle" style="color: var(--primary-blue); margin-top:0;">Map View</h3>
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS for Map -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Firebase SDK Modules -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getDatabase, ref, onValue, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+        // 1. ඔබගේ Firebase Config කේතය මෙතැනට ඇතුළත් කරන්න
+        const firebaseConfig = {
+            apiKey: "AIzaSyBg0ysDZRoFjGLFlTVmvWgpA-cQ01krSZ0",
+            authDomain: "my-education-app-1e44f.firebaseapp.com",
+            databaseURL: "https://my-education-app-1e44f-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "my-education-app-1e44f",
+            storageBucket: "my-education-app-1e44f.firebasestorage.app",
+            messagingSenderId: "959233877866",
+            appId: "1:959233877866:web:3df10ccda1aed94c256713"
+        };
+
+        // Firebase Initialize කිරීම
+        const app = initializeApp(firebaseConfig);
+        const database = getDatabase(app);
+        const submissionsRef = ref(database, 'submissions');
+
+        let map;
+        let marker;
+
+        // 2. Realtime එකට දත්ත ලබාගෙන Table එකට පෙන්වීම
+        onValue(submissionsRef, (snapshot) => {
+            const data = snapshot.val();
+            const tableBody = document.getElementById('tableBody');
+            tableBody.innerHTML = '';
+
+            if (data) {
+                let index = 1;
+                for (let id in data) {
+                    let item = data[id];
+                    let locationBtn = (item.lat && item.lng) 
+                        ? `<button class="btn-map" onclick="showOnMap('${item.name}', ${item.lat}, ${item.lng})">Map එකෙන් බලන්න</button> ` +
+                          `<a href="https://www.google.com/maps?q=${item.lat},${item.lng}" target="_blank" style="font-size:12px; margin-left:5px;">Google Maps</a>`
+                        : `<span style="color:red;">ලොකේෂන් නොමැත</span>`;
+
+                    let row = `<tr>
+                        <td>${index++}</td>
+                        <td>${item.name || ''}</td>
+                        <td>${item.nic || ''}</td>
+                        <td>${locationBtn}</td>
+                    </tr>`;
+                    tableBody.innerHTML += row;
+                }
+            } else {
+                tableBody.innerHTML = '<tr><td colspan="4" style="text-align:center;">තවමත් කිසිදු තොරතුරක් ඇතුළත් කර නොමැත.</td></tr>';
+            }
+        });
+
+        // Map එක පෙන්වීමේ ශ්‍රිතය (Global accessibility සඳහා window object එකට දැමීම)
+        window.showOnMap = function(name, lat, lng) {
+            document.getElementById('mapContainer').style.display = 'block';
+            document.getElementById('mapTitle').innerText = `${name} සිටින ස්ථානය:`;
+
+            if (!map) {
+                map = L.map('map').setView([lat, lng], 14);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '© OpenStreetMap'
+                }).addTo(map);
+            } else {
+                map.setView([lat, lng], 14);
+            }
+
+            if (marker) {
+                map.removeLayer(marker);
+            }
+
+            marker = L.marker([lat, lng]).addTo(map)
+                .bindPopup(`<b>${name}</b> මෙහි සිටී.`)
+                .openPopup();
+            
+            setTimeout(() => { map.invalidateSize(); }, 200);
+        };
+
+        // 3. Firebase එකෙන් සියලුම දත්ත මකා දැමීම
+        document.getElementById('btnClear').addEventListener('click', () => {
+            if (confirm("සියලුම දත්ත Firebase Database එකෙන් මකා දැමීමට ඔබට විශ්වාසද?")) {
+                remove(submissionsRef).then(() => {
+                    alert("සියලු දත්ත සාර්ථකව මකා දමන ලදී.");
+                    document.getElementById('mapContainer').style.display = 'none';
+                }).catch((error) => {
+                    console.error("Error deleting data:", error);
+                });
+            }
+        });
+    </script>
+</body>
+</html>
